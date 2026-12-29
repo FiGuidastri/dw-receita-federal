@@ -8,7 +8,7 @@ Este projeto oferece uma solução completa de engenharia de dados e um aplicati
 
 * **Download Automatizado**: Script para baixar todos os arquivos `.zip` da página da Receita Federal.
 
-* **Extração e Unificação**: Descompacta os arquivos e unifica os dados de diferentes arquivos `.csv` que possuem o mesmo formato (ex: todos os arquivos de `Empresas`).
+* **Leitura e Unificação**: Lê os `.csv` direto dos `.zip`, sem descompactar em disco, e unifica os dados de diferentes arquivos `.csv` que possuem o mesmo formato (ex: todos os arquivos de `Empresas`).
 
 * **Conversão para Parquet**: Converte os dados unificados para o formato Parquet, otimizado para análise de grandes volumes de dados, garantindo alta performance e compressão eficiente.
 
@@ -70,15 +70,15 @@ Um dashboard intuitivo para explorar os dados do CNPJ, com as seguintes seções
 
 ### Pré-requisitos
 
-Certifique-se de ter o Python 3.8+ instalado.
+Certifique-se de ter o Python 3.11+ instalado.
 
 ### 1\. Configuração do Ambiente
 
-Clone o repositório (ou crie os arquivos `pipeline.py` e `app.py`):
+Clone o repositório:
 
 ```bash
-git clone <URL_DO_SEU_REPOSITORIO>
-cd cnpj-analytics
+git clone https://github.com/FiGuidastri/dw-receita-federal.git
+cd dw-receita-federal
 ```
 
 Instale as dependências necessárias:
@@ -87,35 +87,23 @@ Instale as dependências necessárias:
 pip install -r requirements.txt
 ```
 
-Conteúdo do `requirements.txt`:
-
-```
-requests
-beautifulsoup4
-tqdm
-pandas
-pyarrow
-duckdb
-streamlit
-plotly
-openpyxl
-```
-
 ### 2\. Download e Processamento dos Dados
 
-Primeiro, execute o script de download para obter os arquivos `.zip` da Receita Federal. Eles serão salvos na pasta `dados_cnpj`.
+Baixe os arquivos `.zip` da Receita Federal para a pasta `dados_cnpj`. O mês dos dados está na URL, no fim do `01_download.py`:
+
+```bash
+python 01_download.py
+```
+
+**Link fora do ar**: em 29/12/2026 a URL do `01_download.py` respondia 404. A Receita passou a redirecionar `https://arquivos.receitafederal.gov.br/` para outro endereço; é preciso ajustar o script ou baixar os `.zip` manualmente para `dados_cnpj`.
+
+Depois converta os `.zip` em um `.parquet` por tabela, na pasta `data/cnpj_parquet`:
 
 ```bash
 python pipeline.py
 ```
 
-Este script irá:
-
-1. Baixar os arquivos `.zip` para a pasta `dados_cnpj`.
-
-2. Extrair os conteúdos para uma pasta temporária `temp_extraidos`.
-
-3. Unificar os `.csv` de mesmo tipo e convertê-los para `.parquet` na pasta `cnpj_parquet`.
+Todas as colunas são gravadas como texto, preservando os zeros à esquerda dos códigos. Se algum arquivo falhar, o pipeline para e o Parquet anterior daquela tabela é mantido.
 
 **Atenção**: Os arquivos são muito grandes (vários GB). Certifique-se de ter espaço em disco suficiente e uma boa conexão com a internet.
 
@@ -132,25 +120,19 @@ O aplicativo será aberto automaticamente no seu navegador padrão (geralmente e
 ## 📂 Estrutura do Projeto
 
 ```
-cnpj-analytics/
-├── 01_download.py             # Script para download dos dados
-├── 02_transform.py            # Script para processamento dos dados
+dw-receita-federal/
+├── 01_download.py          # Download dos .zip
+├── pipeline.py             # Conversão dos .zip para Parquet
+├── test_pipeline.py        # Teste do pipeline (python test_pipeline.py)
 ├── app.py                  # Aplicativo Streamlit
 ├── requirements.txt        # Dependências do projeto
-├── dados_cnpj/             # Pasta para os arquivos .zip baixados
-│   ├── F.K03200UF.D10117.EMPRECSV.zip
-│   ├── F.K03200UF.D10117.ESTABC.zip
+├── dados_cnpj/             # Arquivos .zip baixados
+│   ├── Empresas0.zip
+│   ├── Estabelecimentos0.zip
 │   └── ...
-├── temp_extraidos/         # Pasta temporária para arquivos extraídos (será criada e limpa)
-│   ├── K3241.K03200UF.D10117.EMPRECSV
-│   └── ...
-├── cnpj_parquet/           # Pasta para os arquivos .parquet processados
+├── data/cnpj_parquet/      # Arquivos .parquet processados
 │   ├── empresas.parquet
 │   ├── estabelecimentos.parquet
-│   ├── socios.parquet
-│   ├── simples.parquet
-│   ├── cnaes.parquet
-│   ├── municipios.parquet
 │   └── ...
 └── README.md               # Este arquivo
 ```

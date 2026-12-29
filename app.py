@@ -5,8 +5,6 @@ import plotly.express as px
 from pathlib import Path
 import io
 
-# ==================== CONFIGURAÇÕES ====================
-
 st.set_page_config(
     page_title="CNPJ Analytics - Lista Fria de Clientes",
     page_icon="🏢",
@@ -20,7 +18,6 @@ ESTAB_PARQUET = DATA_DIR / "estabelecimentos.parquet"
 CNAES_PARQUET = DATA_DIR / "cnaes.parquet"
 MUNICIPIOS_PARQUET = DATA_DIR / "municipios.parquet"
 
-# CSS customizado
 st.markdown(
     """
     <style>
@@ -47,21 +44,16 @@ st.markdown(
     unsafe_allow_html=True
 )
 
-# ==================== HELPERS ====================
-
 def _sql_escape(s: str) -> str:
-    """Escapa aspas simples para evitar quebra da query."""
     if s is None:
         return ""
     return str(s).replace("'", "''")
 
 @st.cache_resource
 def init_duckdb():
-    """Inicializa conexão com DuckDB"""
     return duckdb.connect(database=":memory:", read_only=False)
 
 def executar_query(query: str) -> pd.DataFrame:
-    """Executa query no DuckDB"""
     try:
         con = init_duckdb()
         return con.execute(query).df()
@@ -71,36 +63,27 @@ def executar_query(query: str) -> pd.DataFrame:
 
 @st.cache_data
 def carregar_cnaes():
-    """Carrega lista de CNAEs"""
     try:
-        df = executar_query(f"SELECT * FROM '{CNAES_PARQUET.as_posix()}'")
-        return df
+        return pd.read_parquet(CNAES_PARQUET)
     except Exception as e:
         st.error(f"Erro ao carregar CNAEs: {e}")
         return pd.DataFrame()
 
 @st.cache_data
 def carregar_municipios():
-    """Carrega lista de municípios"""
     try:
-        df = executar_query(f"SELECT * FROM '{MUNICIPIOS_PARQUET.as_posix()}'")
-        return df
+        return pd.read_parquet(MUNICIPIOS_PARQUET)
     except Exception as e:
         st.error(f"Erro ao carregar municípios: {e}")
         return pd.DataFrame()
 
 def _detectar_cols_municipios(df: pd.DataFrame):
-    """
-    Tenta detectar automaticamente as colunas de código e nome do município
-    no municipios.parquet.
-    """
     if df is None or df.empty:
         return None, None, None
 
     cols = list(df.columns)
     cols_lower = {c.lower(): c for c in cols}
 
-    # candidatos comuns
     cand_cod = ["codigo", "cod_municipio", "codigo_municipio", "id_municipio", "municipio"]
     cand_nome = ["descricao", "nome", "municipio_nome", "nome_municipio", "descricao_municipio"]
     cand_uf = ["uf", "sigla_uf", "estado", "sg_uf"]
@@ -112,7 +95,6 @@ def _detectar_cols_municipios(df: pd.DataFrame):
     return col_cod, col_nome, col_uf
 
 def obter_estatisticas_gerais():
-    """Obtém estatísticas gerais do banco de dados"""
     queries = {
         "total_empresas": f"SELECT COUNT(*) as total FROM '{EMPRESAS_PARQUET.as_posix()}'",
         "total_estabelecimentos": f"SELECT COUNT(*) as total FROM '{ESTAB_PARQUET.as_posix()}'",
@@ -137,8 +119,6 @@ def obter_estatisticas_gerais():
     return resultados
 
 def pesquisar_empresas(filtros: dict) -> pd.DataFrame:
-    """Pesquisa empresas com filtros"""
-
     query = f"""
     SELECT
         e.cnpj_basico,
@@ -189,7 +169,7 @@ def pesquisar_empresas(filtros: dict) -> pd.DataFrame:
         query += f" AND e.porte_empresa = '{_sql_escape(filtros['porte_empresa'])}'"
 
     if filtros.get("capital_minimo"):
-        query += f" AND TRY_CAST(e.capital_social AS DOUBLE) >= {float(filtros['capital_minimo'])}"
+        query += f" AND TRY_CAST(REPLACE(e.capital_social, ',', '.') AS DOUBLE) >= {float(filtros['capital_minimo'])}"
 
     limite = int(filtros.get("limite", 1000))
     query += f" LIMIT {limite}"
@@ -197,17 +177,13 @@ def pesquisar_empresas(filtros: dict) -> pd.DataFrame:
     return executar_query(query)
 
 def exportar_para_excel(df: pd.DataFrame) -> bytes:
-    """Exporta DataFrame para Excel"""
     output = io.BytesIO()
     with pd.ExcelWriter(output, engine="openpyxl") as writer:
         df.to_excel(writer, index=False, sheet_name="Empresas")
     return output.getvalue()
 
 def exportar_para_csv(df: pd.DataFrame) -> str:
-    """Exporta DataFrame para CSV"""
     return df.to_csv(index=False, sep=";", encoding="utf-8-sig")
-
-# ==================== INTERFACE STREAMLIT ====================
 
 def main():
     st.markdown('<h1 class="main-header">🏢 CNPJ Analytics - Lista Fria de Clientes</h1>', unsafe_allow_html=True)
@@ -225,7 +201,6 @@ def main():
             label_visibility="collapsed",
         )
 
-    # ==================== PÁGINA: DASHBOARD ====================
     if pagina == "📊 Dashboard":
         st.header("📊 Dashboard Analítico")
 
@@ -263,7 +238,7 @@ def main():
                     color="total",
                     color_continuous_scale="Blues",
                 )
-                st.plotly_chart(fig, use_container_width=True)
+                st.plotly_chart(fig, width='stretch')
 
         with col2:
             st.subheader("🏭 CNAEs Mais Comuns")
@@ -282,7 +257,7 @@ def main():
 
             if not df_cnaes.empty:
                 fig = px.pie(df_cnaes, values="total", names="descricao", title="Top 10 CNAEs")
-                st.plotly_chart(fig, use_container_width=True)
+                st.plotly_chart(fig, width='stretch')
 
         st.subheader("📅 Empresas Abertas por Ano")
         query_temporal = f"""
@@ -317,9 +292,8 @@ def main():
                 title="Evolução de Abertura de Empresas",
                 markers=True,
             )
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, width='stretch')
 
-    # ==================== PÁGINA: PESQUISA ====================
     elif pagina == "🔍 Pesquisa de Empresas":
         st.header("🔍 Pesquisa Avançada de Empresas")
 
@@ -392,7 +366,7 @@ def main():
                 st.success(f"✅ Encontradas {len(df_resultado)} empresas")
                 st.session_state["resultado_pesquisa"] = df_resultado
 
-                st.dataframe(df_resultado, use_container_width=True, height=400)
+                st.dataframe(df_resultado, width='stretch', height=400)
 
                 col1, col2, col3 = st.columns([1, 1, 2])
 
@@ -403,7 +377,7 @@ def main():
                         data=csv,
                         file_name="empresas_pesquisa.csv",
                         mime="text/csv",
-                        use_container_width=True,
+                        width='stretch',
                     )
 
                 with col2:
@@ -413,12 +387,11 @@ def main():
                         data=excel,
                         file_name="empresas_pesquisa.xlsx",
                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        use_container_width=True,
+                        width='stretch',
                     )
             else:
                 st.warning("⚠️ Nenhuma empresa encontrada com os filtros selecionados")
 
-    # ==================== PÁGINA: LISTA FRIA ====================
     elif pagina == "📋 Lista Fria":
         st.header("📋 Gerador de Lista Fria de Clientes")
 
@@ -464,7 +437,6 @@ def main():
                     default=["SP", "RJ", "MG"],
                 )
 
-                # ======= CIDADES VINDO DO MUNICIPIOS.PARQUET (AQUI ESTÁ O QUE VOCÊ QUERIA) =======
                 cidade_label_to_codigo = {}
                 cidades_opcoes = []
 
@@ -478,7 +450,6 @@ def main():
                 else:
                     tmp = df_municipios[[col_cod_mun, col_nome_mun]].copy()
 
-                    # Se existir UF no parquet de municípios, filtra pelas UFs selecionadas (melhora performance)
                     if col_uf_mun and ufs_lista:
                         tmp = tmp[tmp[col_uf_mun].astype(str).isin(ufs_lista)]
 
@@ -494,7 +465,6 @@ def main():
                         cidades_opcoes,
                         help="Lista carregada do municipios.parquet",
                     )
-                # ==============================================================================
 
                 apenas_ativos = st.checkbox("Apenas Empresas Ativas", value=True)
                 apenas_com_email = st.checkbox("Apenas com E-mail", value=False)
@@ -531,20 +501,16 @@ def main():
                 if capital_min > 0:
                     filtros["capital_minimo"] = float(capital_min)
 
-                # ======= APLICA O FILTRO DE CIDADES SELECIONADAS =======
                 if cidades_lista:
                     filtros["municipios"] = [cidade_label_to_codigo[x] for x in cidades_lista]
-                # ======================================================
 
                 query = f"""
                     SELECT
-                        -- CNPJ completo (somente dígitos)
                         (LPAD(CAST(e.cnpj_basico AS VARCHAR), 8, '0')
                         || LPAD(CAST(est.cnpj_ordem AS VARCHAR), 4, '0')
                         || LPAD(CAST(est.cnpj_dv    AS VARCHAR), 2, '0')
                         ) AS cnpj_completo,
 
-                        -- CNPJ formatado 00.000.000/0000-00
                         (
                         SUBSTR(
                             LPAD(CAST(e.cnpj_basico AS VARCHAR), 8, '0')
@@ -580,7 +546,6 @@ def main():
                         est.cnae_fiscal_principal,
                         est.uf,
 
-                        -- município (código como está no estabelecimentos.parquet)
                         CAST(est.municipio AS VARCHAR) AS municipio_codigo,
 
                         est.bairro,
@@ -588,7 +553,6 @@ def main():
                         est.numero,
                         est.cep,
 
-                        -- aliases para suas métricas não quebrarem
                         est.correio_eletronico AS email,
                         (CAST(est.ddd_1 AS VARCHAR) || ' ' || CAST(est.telefone_1 AS VARCHAR)) AS telefone,
 
@@ -619,7 +583,7 @@ def main():
                     query += f" AND e.porte_empresa IN ('{portes_str}')"
 
                 if filtros.get("capital_minimo") is not None and filtros.get("capital_minimo") > 0:
-                    query += f" AND TRY_CAST(e.capital_social AS DOUBLE) >= {filtros['capital_minimo']}"
+                    query += f" AND TRY_CAST(REPLACE(e.capital_social, ',', '.') AS DOUBLE) >= {filtros['capital_minimo']}"
 
                 if apenas_com_email:
                     query += " AND est.correio_eletronico IS NOT NULL AND TRIM(est.correio_eletronico) != ''"
@@ -627,19 +591,16 @@ def main():
                 if apenas_com_telefone:
                     query += " AND est.telefone_1 IS NOT NULL AND TRIM(CAST(est.telefone_1 AS VARCHAR)) != ''"
 
-                # ======= FILTRO POR MUNICÍPIOS SELECIONADOS =======
                 if filtros.get("municipios"):
                     cods = [_sql_escape(x) for x in filtros["municipios"]]
                     cods_str = "','".join(cods)
                     query += f" AND CAST(est.municipio AS VARCHAR) IN ('{cods_str}')"
-                # ==================================================
 
                 query += f" LIMIT {filtros['limite']}"
 
                 with st.spinner("Gerando lista fria..."):
                     df_lista = executar_query(query)
 
-                # (Opcional) adiciona o nome do município via merge (se o parquet tiver)
                 if not df_lista.empty and not df_municipios.empty and col_cod_mun and col_nome_mun:
                     mun_map = df_municipios[[col_cod_mun, col_nome_mun]].copy()
                     mun_map[col_cod_mun] = mun_map[col_cod_mun].astype(str).str.strip()
@@ -674,7 +635,7 @@ def main():
                     st.divider()
 
                     st.subheader("👀 Preview da Lista")
-                    st.dataframe(df_lista.head(50), use_container_width=True)
+                    st.dataframe(df_lista.head(50), width='stretch')
 
                     st.subheader("📥 Exportar Lista Fria")
 
@@ -687,7 +648,7 @@ def main():
                             data=csv,
                             file_name="lista_fria_clientes.csv",
                             mime="text/csv",
-                            use_container_width=True,
+                            width='stretch',
                         )
 
                     with col2:
@@ -697,7 +658,7 @@ def main():
                             data=excel,
                             file_name="lista_fria_clientes.xlsx",
                             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                            use_container_width=True,
+                            width='stretch',
                         )
 
                     st.divider()
@@ -717,7 +678,7 @@ def main():
                             color="quantidade",
                             color_continuous_scale="Greens",
                         )
-                        st.plotly_chart(fig, use_container_width=True)
+                        st.plotly_chart(fig, width='stretch')
 
                     with col2:
                         df_porte_dist = df_lista["porte_empresa"].value_counts().reset_index()
@@ -729,11 +690,10 @@ def main():
                             names="porte",
                             title="Distribuição por Porte",
                         )
-                        st.plotly_chart(fig, use_container_width=True)
+                        st.plotly_chart(fig, width='stretch')
 
                 else:
                     st.warning("⚠️ Nenhuma empresa encontrada com os critérios selecionados")
-
 
 if __name__ == "__main__":
     main()
